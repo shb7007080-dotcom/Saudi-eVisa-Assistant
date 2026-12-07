@@ -1,1 +1,57 @@
 
+name: Build Saudi eVisa Assistant
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Get repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Extract project source
+        shell: powershell
+        run: |
+          Expand-Archive -Path saudi_evisa_source.zip -DestinationPath source -Force
+          Copy-Item source/main.py .
+          Copy-Item source/config.py .
+          Copy-Item source/requirements.txt .
+          if (Test-Path automation) {
+            Remove-Item automation -Recurse -Force
+          }
+          Copy-Item source/automation automation -Recurse
+
+      - name: Install Tesseract OCR
+        run: choco install tesseract --yes --no-progress
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build Windows EXE
+        shell: powershell
+        run: |
+          $tess = "C:\Program Files\Tesseract-OCR"
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name Saudi-eVisa-Assistant `
+            --add-binary "$tess\tesseract.exe;." `
+            --add-data "$tess\tessdata;tessdata" `
+            main.py
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Saudi-eVisa-Assistant-Windows
+          path: dist/Saudi-eVisa-Assistant.exe
+
